@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a protocol, device, ceremony, or ABI addition
+labels: ["enhancement"]
+body:
+  - type: input
+    id: crate
+    attributes:
+      label: Target crate
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This changes the wire format or C ABI (interface-control update)
+        - label: This affects signing-index safety (power-loss evidence required)
+        - label: This adds a new unsafe boundary (ADR required)

@@ -1,0 +1,25 @@
+[package]
+name = "pqfoundry-device"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pqfoundry-device"
+keywords.workspace = true
+categories.workspace = true
+description = "no_std PQFoundry device agent: PUF enrollment, OTP state, reserve-burn-commit index safety, and provisioning state machine."
+
+[lib]
+name = "pqfoundry_device"
+path = "src/lib.rs"
+
+[dependencies]
+pqfoundry-wire.workspace = true
+zeroize.workspace = true
+subtle.workspace = true
+
+[lints]
+workspace = true
