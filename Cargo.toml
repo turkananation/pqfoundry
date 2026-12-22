@@ -2,6 +2,7 @@
 members = [
     "crates/pqfoundry-wire",
     "crates/pqfoundry-device",
+    "crates/pqfoundry-image",
     "crates/pqfoundry-ceremony",
     "crates/pqfoundry-ffi",
 ]

@@ -1,0 +1,25 @@
+[package]
+name = "pqfoundry-image"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pqfoundry-image"
+keywords.workspace = true
+categories.workspace = true
+description = "no_std PQFW firmware image header validation with PQCore SHA3-256."
+
+[lib]
+name = "pqfoundry_image"
+path = "src/lib.rs"
+
+[dependencies]
+pqfoundry-wire.workspace = true
+pqcore-hash = { path = "../../../pqcore/crates/core/pqcore-hash" }
+subtle.workspace = true
+
+[lints]
+workspace = true
