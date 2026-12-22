@@ -37,6 +37,7 @@ identity and an auditable custody record.
 | --- | --- | ---: | --- |
 | `pqfoundry-wire` | Status codes, CRC-32C, codec, frames, replay window, rollback guard, auth boundary | yes | forbidden |
 | `pqfoundry-device` | PUF lifecycle, OTP double, reserve-burn-commit index, CSR template, provisioning state | yes | forbidden |
+| `pqfoundry-image` | PQFW firmware image header validation (magic, version, bounds, SKU mask, SVN floor, SHA3-256 payload digest) | yes | forbidden |
 | `pqfoundry-ceremony` | Canonical transcript, approvals, t-of-n quorum, policy, coordinator, audit chain | no | forbidden |
 | `pqfoundry-ffi` | C ABI, `#[repr(C)]` mirrors, generation-checked handles, callback verifier | no | isolated, documented |
 
@@ -44,13 +45,15 @@ identity and an auditable custody record.
 
 1. The device agent enrolls a PUF (platform provider) and initializes the
    durable index.
-2. The ATE opens a ceremony with a threshold policy and a canonical transcript.
-3. Custodians submit approvals bound to the transcript digest; a callback
+2. `pqfoundry-image` validates the PQFW image header and payload digest before
+   provisioning state changes; an invalid image must not burn OTP or an index.
+3. The ATE opens a ceremony with a threshold policy and a canonical transcript.
+4. Custodians submit approvals bound to the transcript digest; a callback
    verifies each attestation.
-4. Quorum counts **distinct** signers. It is not threshold signing.
-5. On approval, the agent reserves an LMS/XMSS leaf index, signs, then commits.
+5. Quorum counts **distinct** signers. It is not threshold signing.
+6. On approval, the agent reserves an LMS/XMSS leaf index, signs, then commits.
    Failure, abort, or power loss burns the index.
-6. Every step is appended to a SHA3-256 hash chain.
+7. Every step is appended to a SHA3-256 hash chain.
 
 ## Trust boundaries
 
