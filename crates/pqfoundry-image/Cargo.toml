@@ -18,7 +18,7 @@ path = "src/lib.rs"
 
 [dependencies]
 pqfoundry-wire.workspace = true
-pqcore-hash = { path = "../../../pqcore/crates/core/pqcore-hash" }
+pqcore-hash = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-hash" }
 subtle.workspace = true
 
 [lints]
