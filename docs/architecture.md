@@ -36,9 +36,9 @@ identity and an auditable custody record.
 | Crate | Responsibility | `no_std` | Unsafe |
 | --- | --- | ---: | --- |
 | `pqfoundry-wire` | Status codes, CRC-32C, codec, frames, replay window, rollback guard, auth boundary | yes | forbidden |
-| `pqfoundry-device` | PUF lifecycle, OTP double, reserve-burn-commit index, CSR template, provisioning state | yes | forbidden |
+| `pqfoundry-device` | PUF lifecycle, OTP double, reserve-burn-commit index, CSR template, provisioning state, PQForge register-window contract | yes | forbidden |
 | `pqfoundry-image` | PQFW firmware image header validation (magic, version, bounds, SKU mask, SVN floor, SHA3-256 payload digest) | yes | forbidden |
-| `pqfoundry-ceremony` | Canonical transcript, approvals, t-of-n quorum, policy, coordinator, audit chain | no | forbidden |
+| `pqfoundry-ceremony` | Canonical transcript, approvals, t-of-n quorum, policy, coordinator, audit chain, PQCore-backed ML-DSA-65 approval verifier | no | forbidden |
 | `pqfoundry-ffi` | C ABI, `#[repr(C)]` mirrors, generation-checked handles, callback verifier | no | isolated, documented |
 
 ## Provisioning flow

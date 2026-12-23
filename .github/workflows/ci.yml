@@ -31,6 +31,12 @@ jobs:
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
           git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
 
+      - name: Check out PQForge HAL sibling
+        run: |
+          root="$(dirname "$GITHUB_WORKSPACE")"
+          git clone https://github.com/turkananation/pqforge_hal.git "$root/pqforge_hal"
+          git -C "$root/pqforge_hal" checkout --detach 936890ff7ffd038948df7d6fe4ed8538a160a34f
+
       - name: Install pinned toolchain and target
         run: rustup show
 

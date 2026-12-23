@@ -2,6 +2,7 @@
 
 mod audit_chain_tests;
 mod duplicate_signer;
+mod mldsa_verifier;
 mod quorum_tests;
 
 use crate::approval::{Approval, ApprovalRole, ApprovalVerifier, Decision, SignerId};

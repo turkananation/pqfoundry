@@ -6,8 +6,8 @@ Estimated human review time: **35–45 minutes**.
 
 `pqfoundry-device` is the `no_std` device-side provisioning layer: PUF
 enrollment lifecycle, simulated one-way OTP, reserve-burn-commit signing index,
-fixed-template CSR encoding, provisioning lifecycle state, and the agent that
-ties them together.
+fixed-template CSR encoding, provisioning lifecycle state, the PQForge
+register-window contract, and the agent that ties them together.
 
 Non-goals: real SRAM PUF characterization, real eFuse behavior, MLS/FIPS 140-3
 claims, public-CA interoperability, or wire transport.
@@ -37,6 +37,8 @@ Zeroizing secrets, burned (never reused) indices, encoded CSR
 - `csr::build_csr` and size constants.
 - `state::{ProvisionState, ProvisioningState}`.
 - `agent::{ProvisioningAgent, SignatureReservation}`.
+- `pqforge::*`: accelerator window offsets/sizes, ABI version, hardware ID,
+  schema version and SHA-256.
 
 ## 4. State machine and invariants
 
@@ -66,6 +68,8 @@ None. `#![forbid(unsafe_code)]`, no allocation.
 | DEV-R5 | A failed signature burns the index | `tests::index_safety::agent_commits_on_success_and_burns_on_failure` |
 | DEV-R6 | Power loss never reuses an index | `tests::power_loss::*` (exhaustive over 256 four-step sequences), Kani `kani/index_never_reused.rs` |
 | DEV-R7 | CSR output is bounded, deterministic DER | `tests::csr_tests::*` |
+| DEV-R8 | Register contract agrees with `pqforge_hal` and the firmware | `tests/register_conformance.rs::*` |
+| DEV-R9 | Index state machine agrees with PQCore and never reissues | `tests/index_conformance.rs::*` |
 
 ## 7. Residual risks and claim limits
 
@@ -75,6 +79,10 @@ None. `#![forbid(unsafe_code)]`, no allocation.
 - The CSR uses placeholder unassigned OIDs and makes no public-CA claim.
 - Signature generation is represented by a caller closure; this crate does not
   produce LMS/XMSS signatures.
+- The register-conformance test requires the `pqforge_hal` sibling checkout and
+  silently skips only the `pqfirmware` half when that checkout is absent.
+- The index vectors compare a one-level LMS journal; multi-level carry is
+  covered by PQCore's own tests.
 - RISC-V `.text` budget is 8192 B; the measured value is recorded in the
   verification matrix.
 

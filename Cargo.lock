@@ -536,6 +536,8 @@ version = "0.1.0"
 name = "pqfoundry-ceremony"
 version = "0.1.0"
 dependencies = [
+ "pqcore-mldsa",
+ "pqcore-types",
  "pqfoundry-wire",
  "sha3",
  "subtle",
@@ -557,7 +559,12 @@ dependencies = [
 name = "pqfoundry-device"
 version = "0.1.0"
 dependencies = [
+ "pqcore-abi",
+ "pqcore-hash",
+ "pqcore-lms",
+ "pqcore-types",
  "pqfoundry-wire",
+ "serde_json",
  "subtle",
  "zeroize",
 ]

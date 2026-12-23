@@ -21,6 +21,8 @@ hardware behavior is simulated.
 | HZ-013 | CSR OID mistaken for a real PEN | Placeholder `1.3.6.1.4.1.0...` | CA rejection or trust confusion | Marginal | Documented unassigned arc, no CA claim | Review, `csr_tests` | External CA behavior |
 | HZ-014 | Callback corrupts memory or panics | Malicious C verifier | UB or abort | Critical | Callback is a documented unsafe contract; one call per block | Review, FFI tests | C-side behavior cannot be enforced |
 | HZ-015 | Key-vault zeroize silently fails | Hardware ignores strobe | Key retained after abort | Catastrophic | Zeroize request + `Zeroizing` drop | Software zeroize tests | **Open**: hardware confirmation required |
+| HZ-016 | Detached-signature substitution or replay | Side-channel signature store is compromised or replays an old signature | Approval accepted with a signature from another frame | Critical | Commitment binds key, message, and signature; ML-DSA verifies the same message; approval binds the transcript digest | `mldsa65_rejects_a_signature_from_another_key`, `mldsa65_rejects_an_approval_for_another_frame` | Side-channel integrity is platform-supplied |
+| HZ-017 | Register-map drift between ATE, HAL, and firmware | One repository regenerates the schema while another keeps stale offsets | Writes to the wrong accelerator register | Critical | Cross-repo test re-derives TOML/header values and checks firmware provenance; no copied literals | `tests/register_conformance.rs` | No RTL or Verilator model |
 
 Open items HZ-001 (real OTP) and HZ-015 (hardware erase confirmation) require
 silicon bring-up and are not closed by this repository.

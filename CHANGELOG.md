@@ -17,5 +17,12 @@
 - C ABI with generation-checked handles, `repr(C)` mirrors, a callback
   verifier, and a cbindgen-generated header.
 - Review packets, assurance documents, hazard log, threat model, and ADRs.
+- Ceremony authentication decision (`docs/ceremony-auth.md`) and a
+  PQCore-backed ML-DSA-65 approval verifier with real sign/verify tests.
+- Shared index state-machine vectors replayed against PQCore's
+  `ReservationToken` journal, with documented semantic differences.
+- PQForge register-schema conformance test derived from the sibling
+  `pqforge_hal` schema and generated header, plus the firmware vendored header
+  when available.
 
 [Unreleased]: https://github.com/turkananation/pqfoundry

@@ -150,3 +150,51 @@ Remaining limitations: `verify_image_signature` checks the signature only; call
 196-byte field cannot hold any supported ML-DSA-65/87 or LMS/HSS signature, so
 real signatures must use the detached descriptor. Hardware-backed PQCore
 modules, real OTP/PUF/silicon and certification were not exercised.
+
+## Result: ceremony authentication and the PQCore approval verifier
+
+The protocol decision was written first in `docs/ceremony-auth.md`: the short
+fields are commitments, not signatures. A frame's 32-byte tag and an
+approval's 64-byte attestation commit to a full ML-DSA signature that travels
+through a detached side channel; the verifier checks the commitment and then
+performs the real signature verification. A digest alone is not
+authentication because it is unkeyed, and a truncated ML-DSA signature cannot
+be verified at all.
+
+`pqfoundry-ceremony::mldsa` implements `MlDsa65ApprovalVerifier` as an
+`ApprovalVerifier` over `pqcore-mldsa`: a key table (`CustodianKey`), a
+detached-signature table (`DetachedApprovalSignature`), the canonical
+`approval_message` (signer, role, decision, transcript digest), and
+`approval_attestation` (SHA3-256 of the public key plus a commitment to the
+message and signature). The existing `ApprovalVerifier` trait,
+`MlDsaAteVerifier` callback, and C callback verifier are unchanged. New path
+dependencies: `pqcore-mldsa` and `pqcore-types`.
+
+Tests use real ML-DSA-65 key generation and signing: a valid approval, a
+signature from an untrusted key, an approval for another transcript (plus a
+swapped signature), and a duplicate signer through quorum.
+
+## Result: index state-machine conformance
+
+`tests/vectors/index_state_machine.json` holds nine shared vectors over
+`reserve`, `commit`, `abort`, `torn_write`, and `power_loss`.
+`crates/pqfoundry-device/tests/index_conformance.rs` replays each one against
+`IndexManager` over the OTP double and against PQCore's LMS `Journal` plus
+`ReservationAuthority` (path dependency on `pqcore-lms`, `pqcore-abi`,
+`pqcore-types`, `pqcore-hash`). Both sides must produce a strictly increasing
+ledger, the same ledger, and the same final durable counter. Intentional
+semantic differences - token binding, index shape, request phase, torn-write
+atomicity, two counters, and XMSS not being separately replayed - are listed
+in `docs/index-conformance.md` rather than hidden.
+
+## Result: register-schema conformance
+
+`pqfoundry-device::pqforge` records the accelerator window contract PQFoundry
+shares with the HAL. `crates/pqfoundry-device/tests/register_conformance.rs`
+re-derives it at run time from `pqforge_hal/register_schema.toml` and
+`pqforge_hal_regs.hpp`: schema version and SHA-256, accelerator base and
+window size, ABI version, hardware ID, and every window offset/size. When the
+`pqfirmware` checkout exists it also compares the vendored header byte for
+byte with the HAL header and checks its `PROVENANCE` SHA-256 digests. No value
+is asserted against a copied literal. The `pqforge_hal` sibling is required;
+CI checks it out next to the workspace, and the firmware check is optional.

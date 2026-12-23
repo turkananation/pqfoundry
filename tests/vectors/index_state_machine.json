@@ -1,0 +1,53 @@
+{
+  "format": "pqfoundry.index-state-machine.v1",
+  "comment": "Operations replayed against pqfoundry-device's reserve-burn-commit index and PQCore's LMS ReservationToken journal. reserve: durably advance then hand out the index; commit/abort: finish the outstanding reservation; power_loss: drop RAM state and reopen from durable bytes; torn_write: the durable advance persists fully but the caller sees an error, then the process reboots. A torn write with a reservation already outstanding is a no-op on both sides.",
+  "vectors": [
+    {
+      "name": "commit_consumes_one",
+      "operations": ["reserve", "commit", "reserve", "commit"]
+    },
+    {
+      "name": "abort_consumes_reserved",
+      "operations": ["reserve", "abort", "reserve", "abort"]
+    },
+    {
+      "name": "power_loss_after_reserve",
+      "operations": ["reserve", "power_loss", "reserve", "commit"]
+    },
+    {
+      "name": "torn_write_then_reboot",
+      "operations": ["reserve", "torn_write", "reserve", "commit"]
+    },
+    {
+      "name": "second_reserve_is_rejected",
+      "operations": ["reserve", "reserve", "commit", "reserve"]
+    },
+    {
+      "name": "commit_without_reservation",
+      "operations": ["commit", "reserve", "abort"]
+    },
+    {
+      "name": "abort_without_reservation",
+      "operations": ["abort", "reserve"]
+    },
+    {
+      "name": "torn_write_with_reservation_is_a_noop",
+      "operations": ["reserve", "torn_write", "commit", "reserve"]
+    },
+    {
+      "name": "mixed_custody_sequence",
+      "operations": [
+        "reserve",
+        "commit",
+        "reserve",
+        "power_loss",
+        "reserve",
+        "abort",
+        "reserve",
+        "torn_write",
+        "reserve",
+        "commit"
+      ]
+    }
+  ]
+}

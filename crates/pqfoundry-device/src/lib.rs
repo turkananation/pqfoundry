@@ -26,6 +26,7 @@ pub mod csr;
 pub mod error;
 pub mod index;
 pub mod otp;
+pub mod pqforge;
 pub mod puf;
 pub mod state;
 

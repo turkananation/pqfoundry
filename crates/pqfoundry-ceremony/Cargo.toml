@@ -18,6 +18,8 @@ path = "src/lib.rs"
 
 [dependencies]
 pqfoundry-wire.workspace = true
+pqcore-mldsa = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-mldsa" }
+pqcore-types = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-types" }
 sha3.workspace = true
 subtle.workspace = true
 

@@ -28,6 +28,9 @@ silicon was exercised and nothing is certified or validated.
 | --- | --- |
 | [interface-control.md](interface-control.md) | C ABI, `#[repr(C)]` types, status contract |
 | [console.md](console.md) | Host-only ceremony console: panes, keys, commands, headless behavior |
+| [ceremony-auth.md](ceremony-auth.md) | What a ceremony signs, where the ML-DSA signature travels, replay rules |
+| [index-conformance.md](index-conformance.md) | Shared index state-machine vectors and PQCore semantic differences |
+| [register-conformance.md](register-conformance.md) | Cross-repo PQForge register-schema assertions |
 | [pqcore_integration.md](pqcore_integration.md) | PQCore SHA3, PQFW image validation, recorded results |
 
 ## Decisions

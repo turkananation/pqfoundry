@@ -23,14 +23,17 @@ Status is what this repository actually ran on the pinned toolchain.
 | DEV-R5 | unit test | `tests::index_safety::agent_commits_on_success_and_burns_on_failure` | pass |
 | DEV-R6 | exhaustive test + Kani | `tests::power_loss::*` (256 four-step sequences); Kani `kani/index_never_reused.rs` | pass (1 harness) |
 | DEV-R7 | unit test | `tests::csr_tests::*` | pass |
+| DEV-R8 | cross-repo test | `tests/register_conformance.rs::{schema_and_generated_header_agree_with_pqfoundry, firmware_vendored_header_agrees_when_available}` | pass |
+| DEV-R9 | vector replay | `tests/index_conformance.rs::{shared_vectors_agree_and_never_reissue_an_index, pqcore_torn_prefix_fails_closed_instead_of_reissuing, foundry_interrupted_otp_write_still_consumes_the_index}` | pass |
 | CER-R1 | unit test | `tests::quorum_tests::transcripts_are_deterministic_and_domain_separated` | pass |
 | CER-R2 | unit test | `tests::quorum_tests::{threshold_is_met_by_distinct_approvals, missing_threshold_is_rejected, rejections_do_not_count_toward_the_threshold}` | pass |
-| CER-R3 | unit test | `tests::duplicate_signer::*` | pass |
-| CER-R4 | unit test | `tests::quorum_tests::{invalid_attestation_is_rejected, approval_for_another_transcript_is_rejected}` | pass |
+| CER-R3 | unit test | `tests::duplicate_signer::*`, `tests::mldsa_verifier::duplicate_signer_is_rejected_after_real_verification` | pass |
+| CER-R4 | unit test | `tests::quorum_tests::{invalid_attestation_is_rejected, approval_for_another_transcript_is_rejected}`, `tests::mldsa_verifier::{mldsa65_rejects_a_signature_from_another_key, mldsa65_rejects_an_approval_for_another_frame}` | pass |
 | CER-R5 | unit test | `tests::quorum_tests::policy_authorizes_quorum_and_enforces_rejection_budget` | pass |
 | CER-R6 | unit test | `tests::audit_chain_tests::{tampered_payload_is_detected, tampered_link_is_detected}` | pass |
 | CER-R7 | integration | `tests/ceremony_e2e.rs::ceremony_runs_from_draft_to_executed_with_a_verified_audit_chain` | pass |
 | CER-R8 | integration | `tests/ceremony_e2e.rs::ceremony_without_threshold_stays_collecting` | pass |
+| CER-R9 | unit test | `tests::mldsa_verifier::mldsa65_approval_verifies_with_a_real_signature` plus the three rejection tests | pass |
 | FFI-R1 | integration | `abi_version_matches_the_header_contract` | pass |
 | FFI-R2 | integration | `ceremony_roundtrip_through_the_c_abi` | pass |
 | FFI-R3 | integration | `handles_change_generation_across_slot_reuse`, `zero_handle_is_rejected` | pass |
@@ -46,7 +49,7 @@ Status is what this repository actually ran on the pinned toolchain.
 | --- | --- | --- |
 | Format | `cargo fmt --all -- --check` | pass |
 | Lint | `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass |
-| Tests | `cargo test --workspace --all-targets --locked` | pass: 57 tests |
+| Tests | `cargo test --workspace --all-targets --locked` | pass: 139 passed, 0 failed, 1 ignored |
 | Doc tests | `cargo test --workspace --doc --locked` | pass |
 | Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | pass |
 | RISC-V `no_std` | `scripts/check-no-std.sh` | pass |

@@ -21,6 +21,7 @@ pub mod approval;
 pub mod audit;
 pub mod coordinator;
 pub mod error;
+pub mod mldsa;
 pub mod policy;
 pub mod quorum;
 pub mod transcript;
@@ -35,6 +36,10 @@ pub use approval::{
 pub use audit::{AuditEntry, AuditLog, GENESIS_DIGEST};
 pub use coordinator::{CeremonyCoordinator, CeremonyState};
 pub use error::{Error, ErrorCode, Result};
+pub use mldsa::{
+    APPROVAL_CONTEXT, APPROVAL_MESSAGE_BYTES, COMMIT_DOMAIN, CustodianKey,
+    DetachedApprovalSignature, MlDsa65ApprovalVerifier, approval_attestation, approval_message,
+};
 pub use policy::CeremonyPolicy;
 pub use quorum::{QuorumPolicy, QuorumResult, evaluate};
 pub use transcript::{DIGEST_BYTES, Transcript};

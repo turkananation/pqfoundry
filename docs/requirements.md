@@ -42,6 +42,12 @@ repository, not silicon or certification claims.
 - **DEV-R6**: Power loss shall never cause index reuse.
 - **DEV-R7**: CSR output shall be bounded, deterministic DER in a
   caller-provided buffer.
+- **DEV-R8**: The PQForge register-window contract shall agree with the
+  sibling `pqforge_hal` schema and generated header, and with the firmware's
+  vendored copy when it is available.
+- **DEV-R9**: The reserve-burn-commit index shall replay the same state-machine
+  vectors as PQCore's `ReservationToken` journal without either side reissuing
+  an index.
 
 ## Ceremony (`CER-*`)
 
@@ -55,6 +61,9 @@ repository, not silicon or certification claims.
 - **CER-R7**: The coordinator shall run draft to executed with a valid audit
   chain.
 - **CER-R8**: Failed quorum shall leave the ceremony collecting.
+- **CER-R9**: The PQCore-backed approval verifier shall verify real ML-DSA-65
+  signatures over the canonical approval message and reject a wrong signature,
+  a wrong transcript, and a duplicate signer.
 
 ## C ABI (`FFI-*`)
 

@@ -6,11 +6,13 @@ Estimated human review time: **30–40 minutes**.
 
 `pqfoundry-ceremony` is the `std` host-side provisioning ceremony: canonical
 transcripts, custodian approvals, t-of-n distinct-signer quorum, authorization
-policy, coordinator lifecycle, and a tamper-evident audit chain.
+policy, coordinator lifecycle, a tamper-evident audit chain, and a
+PQCore-backed ML-DSA-65 approval verifier.
 
 Non-goals: implementing ML-DSA or threshold signing, driving hardware, or
 claiming FIPS 140-3/CMVP validation. Attestations are verified by a
-platform-supplied `ApprovalVerifier`.
+platform-supplied `ApprovalVerifier`; the optional PQCore verifier is one
+implementation of that trait.
 
 ## 2. Trust boundary and dataflow
 
@@ -39,6 +41,9 @@ QuorumResult, audit digest, or typed errors
 - `policy::CeremonyPolicy`.
 - `coordinator::{CeremonyCoordinator, CeremonyState}`.
 - `audit::{AuditLog, AuditEntry, GENESIS_DIGEST}`.
+- `mldsa::{MlDsa65ApprovalVerifier, CustodianKey, DetachedApprovalSignature,
+  approval_message, approval_attestation, APPROVAL_CONTEXT, COMMIT_DOMAIN,
+  APPROVAL_MESSAGE_BYTES}`.
 
 ## 4. State machine and invariants
 
@@ -69,11 +74,16 @@ None. `#![forbid(unsafe_code)]`.
 | CER-R6 | Audit chain detects payload and link tampering | `tests::audit_chain_tests::{tampered_payload_is_detected, tampered_link_is_detected}` |
 | CER-R7 | Coordinator runs draft to executed with a valid audit chain | `tests/ceremony_e2e.rs::ceremony_runs_from_draft_to_executed_with_a_verified_audit_chain` |
 | CER-R8 | Failed quorum leaves the ceremony collecting | `tests/ceremony_e2e.rs::ceremony_without_threshold_stays_collecting` |
+| CER-R9 | PQCore verifier accepts a real ML-DSA-65 approval and rejects wrong signature/transcript/duplicate | `tests::mldsa_verifier::*` |
 
 ## 7. Residual risks and claim limits
 
 - The approval verifier is a plug-in; security depends on the platform's
   ML-DSA implementation. No threshold signing is implemented or claimed.
+- The PQCore-backed verifier handles ML-DSA-65 only, and its detached
+  signature store is trusted to be integrity-protected by the platform; the
+  commitment binds a signature to one approval but does not authenticate the
+  store itself.
 - SHA3-256 preimage/collision resistance is assumed, not proven.
 - Attestation semantics are opaque to this crate.
 - The audit log is tamper-evident only if its head digest is anchored

@@ -21,5 +21,12 @@ pqfoundry-wire.workspace = true
 zeroize.workspace = true
 subtle.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+pqcore-abi = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-abi" }
+pqcore-hash = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-hash" }
+pqcore-lms = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-lms" }
+pqcore-types = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-types" }
+
 [lints]
 workspace = true
