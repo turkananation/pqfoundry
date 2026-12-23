@@ -28,6 +28,10 @@ jobs:
       - name: Check out PQCore sibling
         run: |
           root="$(dirname "$GITHUB_WORKSPACE")"
+          # The checkout action installs a token header for this repository;
+          # sending it to a different public repository can yield 403, so the
+          # public sibling is cloned anonymously.
+          git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
           git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
 
@@ -93,6 +97,10 @@ jobs:
       - name: Check out PQCore sibling
         run: |
           root="$(dirname "$GITHUB_WORKSPACE")"
+          # The checkout action installs a token header for this repository;
+          # sending it to a different public repository can yield 403, so the
+          # public sibling is cloned anonymously.
+          git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
           git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
 
@@ -120,6 +128,10 @@ jobs:
       - name: Check out PQCore sibling
         run: |
           root="$(dirname "$GITHUB_WORKSPACE")"
+          # The checkout action installs a token header for this repository;
+          # sending it to a different public repository can yield 403, so the
+          # public sibling is cloned anonymously.
+          git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
           git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
 
@@ -147,6 +159,10 @@ jobs:
       - name: Check out PQCore sibling
         run: |
           root="$(dirname "$GITHUB_WORKSPACE")"
+          # The checkout action installs a token header for this repository;
+          # sending it to a different public repository can yield 403, so the
+          # public sibling is cloned anonymously.
+          git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
           git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
 
