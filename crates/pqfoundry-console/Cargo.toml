@@ -1,0 +1,32 @@
+[package]
+name = "pqfoundry-console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pqfoundry-console"
+keywords.workspace = true
+categories.workspace = true
+description = "Host-only terminal console for the PQFoundry provisioning ceremony: quorum, approvals, audit chain, and headless output."
+
+[lib]
+name = "pqfoundry_console"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pqfoundry-console"
+path = "src/main.rs"
+
+[dependencies]
+pqfoundry-ceremony.workspace = true
+pqfoundry-device.workspace = true
+sha3.workspace = true
+serde_json.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+
+[lints]
+workspace = true

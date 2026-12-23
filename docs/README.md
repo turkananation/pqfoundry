@@ -27,6 +27,7 @@ silicon was exercised and nothing is certified or validated.
 | Document | What it covers |
 | --- | --- |
 | [interface-control.md](interface-control.md) | C ABI, `#[repr(C)]` types, status contract |
+| [console.md](console.md) | Host-only ceremony console: panes, keys, commands, headless behavior |
 | [pqcore_integration.md](pqcore_integration.md) | PQCore SHA3, PQFW image validation, recorded results |
 
 ## Decisions

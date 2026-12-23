@@ -20,8 +20,8 @@ performed. See [`docs/assurance.md`](docs/assurance.md).
 
 ## What it is
 
-A set of `no_std` protocol and device-model crates plus host ceremony and FFI
-crates:
+A set of `no_std` protocol and device-model crates plus host ceremony, console,
+and FFI crates:
 
 - wire framing with CRC-32C, replay windows, and rollback floors;
 - a device model with PUF lifecycle, an OTP double, a reserve-burn-commit
@@ -48,6 +48,7 @@ crates:
 | `pqfoundry-device` | PUF lifecycle, OTP double, reserve-burn-commit index, CSR template, provisioning state | yes | forbidden |
 | `pqfoundry-image` | PQFW firmware image header validation: magic, version, bounds, SKU mask, SVN floor, SHA3-256 payload digest | yes | forbidden |
 | `pqfoundry-ceremony` | Canonical transcripts, approvals, t-of-n quorum, policy, coordinator, audit chain | no | forbidden |
+| `pqfoundry-console` | Host-only ceremony console: panes, headless and JSON output | no | forbidden |
 | `pqfoundry-ffi` | C ABI, `#[repr(C)]` mirrors, generation-checked handles, callback verifier | no | isolated, documented |
 
 ## Architecture
@@ -152,7 +153,7 @@ gate is evidence for that build only, not a certification.
 | Gate | Evidence |
 | --- | --- |
 | Format / lint | `cargo fmt --check`, clippy `-D warnings` (60-line function threshold) |
-| Tests | 73 tests across five crates: 19 wire, 15 device, 16 image, 16 ceremony, 7 FFI |
+| Tests | 130 tests across six crates: 19 wire, 15 device, 28 image, 16 ceremony, 7 FFI, 45 console (plus one ignored PTY probe) |
 | Kani | last recorded pass: 4 harnesses (replay window 3, index-never-reused 1) |
 | RISC-V `no_std` | wire, device and image build for `riscv32imac-unknown-none-elf` |
 | Size budget | wire 2816/4096 B, device 2635/4096 B `.text` (image has no size gate) |
@@ -173,6 +174,7 @@ pqfoundry/
 │   ├── pqfoundry-device/       no_std device/provisioning model
 │   ├── pqfoundry-image/        no_std PQFW image header validation
 │   ├── pqfoundry-ceremony/     std ceremony coordinator
+│   ├── pqfoundry-console/      host-only ceremony terminal console
 │   └── pqfoundry-ffi/          C ABI
 ├── docs/                       architecture, requirements, assurance,
 │                               safety case, hazard log, threat model,

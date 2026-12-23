@@ -5,6 +5,7 @@ members = [
     "crates/pqfoundry-image",
     "crates/pqfoundry-ceremony",
     "crates/pqfoundry-ffi",
+    "crates/pqfoundry-console",
 ]
 exclude = ["fuzz"]
 resolver = "3"
@@ -22,10 +23,18 @@ categories = ["cryptography", "embedded", "no-std", "hardware-support"]
 
 [workspace.dependencies]
 pqfoundry-wire = { path = "crates/pqfoundry-wire", version = "=0.1.0" }
+pqfoundry-device = { path = "crates/pqfoundry-device", version = "=0.1.0" }
 pqfoundry-ceremony = { path = "crates/pqfoundry-ceremony", version = "=0.1.0" }
 zeroize = { version = "=1.9.2", default-features = false }
 subtle = { version = "=2.6.1", default-features = false }
 sha3 = { version = "=0.12.0", default-features = false }
+serde_json = { version = "=1.0.157" }
+crossterm = { version = "=0.29.0", default-features = false, features = ["events"] }
+ratatui = { version = "=0.30.2", default-features = false, features = [
+    "crossterm",
+    "crossterm_0_29",
+    "std",
+] }
 
 [workspace.lints.rust]
 missing_docs = "deny"

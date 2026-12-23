@@ -6,7 +6,7 @@ cd "$root"
 
 # Host-side crates are explicitly allowlisted as std consumers. Every other
 # crate is a core/device crate and must remain no_std.
-host_crates=("pqfoundry-ceremony" "pqfoundry-ffi")
+host_crates=("pqfoundry-ceremony" "pqfoundry-ffi" "pqfoundry-console")
 
 is_host_crate() {
     local name="$1"
