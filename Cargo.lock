@@ -61,6 +61,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "pqcore-abi"
+version = "0.1.0"
+
+[[package]]
 name = "pqcore-ct"
 version = "0.1.0"
 
@@ -69,6 +73,27 @@ name = "pqcore-hash"
 version = "0.1.0"
 dependencies = [
  "pqcore-ct",
+ "pqcore-secret",
+ "pqcore-types",
+]
+
+[[package]]
+name = "pqcore-lms"
+version = "0.1.0"
+dependencies = [
+ "pqcore-abi",
+ "pqcore-ct",
+ "pqcore-hash",
+ "pqcore-secret",
+ "pqcore-types",
+]
+
+[[package]]
+name = "pqcore-mldsa"
+version = "0.1.0"
+dependencies = [
+ "pqcore-ct",
+ "pqcore-hash",
  "pqcore-secret",
  "pqcore-types",
 ]
@@ -115,6 +140,9 @@ name = "pqfoundry-image"
 version = "0.1.0"
 dependencies = [
  "pqcore-hash",
+ "pqcore-lms",
+ "pqcore-mldsa",
+ "pqcore-types",
  "pqfoundry-wire",
  "subtle",
 ]

@@ -10,7 +10,7 @@ homepage.workspace = true
 documentation = "https://docs.rs/pqfoundry-image"
 keywords.workspace = true
 categories.workspace = true
-description = "no_std PQFW firmware image header validation with PQCore SHA3-256."
+description = "no_std PQFW firmware image validation with PQCore SHA3-256 and signature verification."
 
 [lib]
 name = "pqfoundry_image"
@@ -19,6 +19,9 @@ path = "src/lib.rs"
 [dependencies]
 pqfoundry-wire.workspace = true
 pqcore-hash = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-hash" }
+pqcore-lms = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-lms" }
+pqcore-mldsa = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-mldsa" }
+pqcore-types = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-types" }
 subtle.workspace = true
 
 [lints]

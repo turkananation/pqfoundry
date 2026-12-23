@@ -9,8 +9,10 @@ validator. It parses the 256-byte header defined by PQFirmware's
 `include/pqfw/boot/image_header.hpp` and refuses an image before any
 provisioning state is burned.
 
-Non-goals: verifying the signature itself, silicon/PUF/OTP behavior, a new
-wire protocol, and any certification claim.
+Non-goals: silicon/PUF/OTP behavior, a new wire protocol, and any
+certification claim. `verify_image` keeps its structural signature-field
+check; cryptographic verification is the separate `verify_image_signature`
+entry point.
 
 ## 2. Trust boundary and dataflow
 
@@ -39,13 +41,21 @@ typed Error; no bytes are written and no state is changed.
 - `ImageHeader::parse`/`validate` plus field accessors.
 - `VerifiedImage` and `verify_image(image, expected_sku_mask, svn_floor,
   max_image_size)`.
+- `verify_image_signature(image, public_key, staging)` returning the verified
+  `SignatureAlgorithm`, plus `SIGNED_PREFIX_BYTES` (`0x38`).
 
 ## 4. Invariants
 
-- The signature field is only structural: inline when there are no trailing
-  bytes, otherwise a `SIG1` descriptor whose algorithm matches the header,
-  whose offset starts exactly after the payload, whose length is non-zero, and
-  whose detached signature ends exactly at the end of the image.
+- The signature field is only structural inside `verify_image`: inline when
+  there are no trailing bytes, otherwise a `SIG1` descriptor whose algorithm
+  matches the header, whose offset starts exactly after the payload, whose
+  length is non-zero, and whose detached signature ends exactly at the end of
+  the image.
+- `verify_image_signature` verifies the signature over the header prefix
+  (`0x00..0x37`) followed by the payload. ML-DSA-65/87 verify the payload with
+  the header prefix as the FIPS 204 context string, matching PQFirmware's
+  `PqcoreSignatureVerifier`; LMS/HSS copy the message into the caller's
+  staging buffer and use `pqcore-lms`.
 - The payload hash is SHA3-256 through `pqcore-hash` and is compared in
   constant time with `subtle`.
 - The header CRC-32C is computed over the original first `0x38` bytes via
@@ -66,11 +76,12 @@ None. `#![forbid(unsafe_code)]`, no allocation.
 | IMG-R4 | Stale SVN is rejected and the floor is inclusive | `tests::stale_svn_is_rejected` |
 | IMG-R5 | Malformed or out-of-bounds descriptors are rejected | `tests::{descriptor_magic_and_reserved_words_are_rejected, descriptor_algorithm_offset_and_length_are_rejected, descriptor_bounds_are_enforced}` |
 | IMG-R6 | The payload hash agrees with `pqcore-hash` directly | `tests::payload_hash_matches_pqcore_hash_directly` |
+| IMG-R7 | A PQCore-signed image verifies; wrong key, payload, prefix, algorithm, truncated signature and malformed descriptor are rejected | `tests::{mldsa65_signed_image_verifies, mldsa87_signed_image_verifies, mldsa65_rejects_wrong_public_key, mldsa65_rejects_tampered_payload, mldsa65_rejects_tampered_header_prefix, mldsa65_rejects_wrong_algorithm_id, mldsa65_rejects_truncated_detached_signature, mldsa65_rejects_malformed_descriptor, inline_signature_field_is_verified, lms_signed_image_verifies_with_staging, lms_rejects_tampered_payload_and_short_staging, hss_signed_image_verifies_with_staging}` |
 
 ## 7. Residual risks and claim limits
 
-- The signature is not cryptographically verified; that is the caller's next
-  step and needs the signature-verification protocol decision.
+- `verify_image` alone still does not cryptographically verify the signature;
+  call `verify_image_signature` (and supply a staging buffer for LMS/HSS).
 - Tests are synthetic host builds; no PQFirmware binary or silicon was run.
 - The RISC-V build is checked manually via
   `cargo build -p pqfoundry-image --target riscv32imac-unknown-none-elf`.

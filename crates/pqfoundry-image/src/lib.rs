@@ -1,4 +1,4 @@
-//! PQFW firmware image header parsing and validation.
+//! PQFW firmware image header parsing, validation and signature verification.
 //!
 //! This mirrors the 256-byte header defined by PQFirmware's
 //! `include/pqfw/boot/image_header.hpp`: big-endian integers, an image magic,
@@ -7,9 +7,10 @@
 //! the first `0x38` bytes, and a 196-byte signature field.
 //!
 //! Validation is a pure policy decision over caller-supplied bytes. It is not
-//! a silicon claim, and it does not verify the signature itself: the signature
-//! field is only checked structurally (inline, or a `SIG1` descriptor with
-//! bounds). Callers must still verify the signature before trusting an image.
+//! a silicon claim. [`verify_image`] checks the header, payload hash, signature
+//! field structure and SVN; [`verify_image_signature`] performs the
+//! cryptographic ML-DSA-65/87 or LMS/HSS verification through PQCore over the
+//! signed header prefix (`0x00..0x37`) followed by the payload.
 //!
 //! All fallible functions return the shared [`Error`] contract with a `0x07xx`
 //! detail value identifying the failed check.
@@ -30,6 +31,10 @@
 extern crate std;
 
 use pqcore_hash::Sha3_256;
+use pqcore_mldsa::{
+    MlDsa65, MlDsa65PublicKey, MlDsa65Signature, MlDsa87, MlDsa87PublicKey, MlDsa87Signature,
+};
+use pqcore_types::{Error as PqcoreError, ErrorCode as PqcoreErrorCode};
 use pqfoundry_wire::crc32c::crc32c;
 use pqfoundry_wire::{Error, Result};
 use subtle::ConstantTimeEq;
@@ -48,6 +53,8 @@ pub const SIGNATURE_BYTES: usize = 196;
 pub const SIGNATURE_DESCRIPTOR_BYTES: usize = 36;
 /// Descriptor magic: ASCII `SIG1`.
 pub const SIGNATURE_DESCRIPTOR_MAGIC: u32 = 0x5349_4731;
+/// Header bytes covered by the image signature: `0x00..0x37`.
+pub const SIGNED_PREFIX_BYTES: usize = CRC_OFFSET;
 
 const MAGIC_OFFSET: usize = 0x00;
 const VERSION_OFFSET: usize = 0x04;
@@ -85,6 +92,10 @@ const DETAIL_DESCRIPTOR_OFFSET: u32 = 0x070D;
 const DETAIL_DESCRIPTOR_LENGTH: u32 = 0x070E;
 const DETAIL_DESCRIPTOR_BOUNDS: u32 = 0x070F;
 const DETAIL_HASH: u32 = 0x0710;
+const DETAIL_SIGNATURE: u32 = 0x0711;
+const DETAIL_SIGNATURE_LENGTH: u32 = 0x0712;
+const DETAIL_SIGNATURE_UNSUPPORTED: u32 = 0x0713;
+const DETAIL_STAGING: u32 = 0x0714;
 
 /// Signature algorithm identifier carried in the image header.
 #[repr(u32)]
@@ -305,7 +316,7 @@ pub fn verify_image(
     let payload = image
         .get(HEADER_BYTES..signed_bytes)
         .ok_or(Error::length_mismatch(DETAIL_PAYLOAD_BOUNDS))?;
-    check_signature(image, &header, signed_bytes)?;
+    check_signature(image, &header)?;
     verify_payload_hash(payload, &header.image_hash)?;
     if header.svn < svn_floor {
         return Err(Error::rollback_detected(DETAIL_SVN));
@@ -315,6 +326,46 @@ pub fn verify_image(
         image_size: header.image_size,
         algorithm: header.algorithm,
     })
+}
+
+/// Verifies the PQFW image signature over the signed header prefix and payload.
+///
+/// The signed message is header bytes `0x00..0x37` followed by the payload
+/// (the `image_size` bytes after the header). `public_key` is the
+/// PQCore-encoded verification key for the algorithm named in the header:
+/// 1952 bytes for ML-DSA-65, 2592 for ML-DSA-87, or the encoded LMS/HSS key.
+///
+/// The signature is the inline 196-byte field when the image ends after the
+/// payload, or the detached signature referenced by the `SIG1` descriptor.
+///
+/// ML-DSA-65/87 verify with the 56-byte header prefix as the FIPS 204 context
+/// string and the payload as the message, matching PQFirmware's
+/// `PqcoreSignatureVerifier`. `staging` is unused. LMS/HSS have no context
+/// parameter, so `staging` must be at least [`SIGNED_PREFIX_BYTES`] plus the
+/// payload length; the prefix and payload are copied into it and verified as
+/// one message through `pqcore-lms`.
+///
+/// This checks the signature only. Combine it with [`verify_image`] for the
+/// header policy, payload hash and SVN checks.
+///
+/// # Errors
+///
+/// Returns [`ErrorCode::AuthenticationFailed`] for a signature that does not
+/// verify, [`ErrorCode::LengthMismatch`] for a wrong key or signature length
+/// or a short staging buffer, and the `0x07xx` signature-field errors for a
+/// malformed or out-of-bounds descriptor.
+///
+/// [`ErrorCode::AuthenticationFailed`]: pqfoundry_wire::ErrorCode::AuthenticationFailed
+/// [`ErrorCode::LengthMismatch`]: pqfoundry_wire::ErrorCode::LengthMismatch
+pub fn verify_image_signature(
+    image: &[u8],
+    public_key: &[u8],
+    staging: &mut [u8],
+) -> Result<SignatureAlgorithm> {
+    let header = ImageHeader::parse(image)?;
+    let extracted = extract_signature(image, &header)?;
+    verify_signature(&extracted, image, public_key, staging)?;
+    Ok(extracted.algorithm)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -355,12 +406,34 @@ fn signed_bytes(image_size: u32) -> Result<usize> {
         .ok_or(Error::overflow(DETAIL_PAYLOAD_BOUNDS))
 }
 
-fn check_signature(image: &[u8], header: &ImageHeader, signed_bytes: usize) -> Result<()> {
-    if image.len() == signed_bytes {
-        return Ok(());
-    }
+fn check_signature(image: &[u8], header: &ImageHeader) -> Result<()> {
+    extract_signature(image, header).map(|_| ())
+}
+
+/// Signature bytes located in an image, with the signed extent they cover.
+struct ExtractedSignature<'a> {
+    algorithm: SignatureAlgorithm,
+    bytes: &'a [u8],
+    signed_bytes: usize,
+}
+
+fn extract_signature<'a>(image: &'a [u8], header: &ImageHeader) -> Result<ExtractedSignature<'a>> {
+    let signed_bytes = signed_bytes(header.image_size)?;
     if image.len() < signed_bytes {
         return Err(Error::length_mismatch(DETAIL_PAYLOAD_BOUNDS));
+    }
+    if image.len() == signed_bytes {
+        let end = SIGNATURE_OFFSET
+            .checked_add(SIGNATURE_BYTES)
+            .ok_or(Error::overflow(DETAIL_TRUNCATED))?;
+        let bytes = image
+            .get(SIGNATURE_OFFSET..end)
+            .ok_or(Error::length_mismatch(DETAIL_TRUNCATED))?;
+        return Ok(ExtractedSignature {
+            algorithm: header.algorithm,
+            bytes,
+            signed_bytes,
+        });
     }
     let descriptor = SignatureDescriptor::parse(&header.signature)?;
     if descriptor.algorithm != header.algorithm.id() {
@@ -382,10 +455,132 @@ fn check_signature(image: &[u8], header: &ImageHeader, signed_bytes: usize) -> R
     if end != image.len() {
         return Err(Error::length_mismatch(DETAIL_DESCRIPTOR_BOUNDS));
     }
-    let _detached = image
+    let bytes = image
         .get(signed_bytes..end)
         .ok_or(Error::length_mismatch(DETAIL_DESCRIPTOR_BOUNDS))?;
-    Ok(())
+    Ok(ExtractedSignature {
+        algorithm: header.algorithm,
+        bytes,
+        signed_bytes,
+    })
+}
+
+fn verify_signature(
+    extracted: &ExtractedSignature<'_>,
+    image: &[u8],
+    public_key: &[u8],
+    staging: &mut [u8],
+) -> Result<()> {
+    let prefix = image
+        .get(..SIGNED_PREFIX_BYTES)
+        .ok_or(Error::length_mismatch(DETAIL_TRUNCATED))?;
+    let payload = image
+        .get(HEADER_BYTES..extracted.signed_bytes)
+        .ok_or(Error::length_mismatch(DETAIL_PAYLOAD_BOUNDS))?;
+    match extracted.algorithm {
+        SignatureAlgorithm::MlDsa65 | SignatureAlgorithm::MlDsa87 => verify_mldsa(
+            extracted.algorithm,
+            public_key,
+            prefix,
+            payload,
+            extracted.bytes,
+        ),
+        SignatureAlgorithm::Lms | SignatureAlgorithm::Hss => verify_lms(
+            extracted.algorithm,
+            public_key,
+            prefix,
+            payload,
+            extracted.bytes,
+            staging,
+        ),
+    }
+}
+
+/// ML-DSA verifies the payload with the header prefix as the FIPS 204 context
+/// string, matching PQFirmware. LMS/HSS have no context parameter, so the
+/// prefix and payload are staged and verified as one message.
+fn verify_mldsa(
+    algorithm: SignatureAlgorithm,
+    public_key: &[u8],
+    prefix: &[u8],
+    payload: &[u8],
+    signature: &[u8],
+) -> Result<()> {
+    let result = match algorithm {
+        SignatureAlgorithm::MlDsa65 => {
+            let key = MlDsa65PublicKey::from_bytes(public_key);
+            let sig = MlDsa65Signature::from_bytes(signature);
+            match (key, sig) {
+                (Ok(key), Ok(sig)) => MlDsa65::verify(&key, payload, prefix, &sig),
+                (Err(error), _) | (_, Err(error)) => Err(error),
+            }
+        }
+        SignatureAlgorithm::MlDsa87 => {
+            let key = MlDsa87PublicKey::from_bytes(public_key);
+            let sig = MlDsa87Signature::from_bytes(signature);
+            match (key, sig) {
+                (Ok(key), Ok(sig)) => MlDsa87::verify(&key, payload, prefix, &sig),
+                (Err(error), _) | (_, Err(error)) => Err(error),
+            }
+        }
+        SignatureAlgorithm::Lms | SignatureAlgorithm::Hss => {
+            return Err(Error::unsupported(DETAIL_SIGNATURE_UNSUPPORTED));
+        }
+    };
+    result.map_err(map_pqcore_error)
+}
+
+fn verify_lms(
+    algorithm: SignatureAlgorithm,
+    public_key: &[u8],
+    prefix: &[u8],
+    payload: &[u8],
+    signature: &[u8],
+    staging: &mut [u8],
+) -> Result<()> {
+    let needed = prefix
+        .len()
+        .checked_add(payload.len())
+        .ok_or(Error::overflow(DETAIL_STAGING))?;
+    let prefix_end = prefix.len();
+    let head = staging
+        .get_mut(..prefix_end)
+        .ok_or(Error::length_mismatch(DETAIL_STAGING))?;
+    head.copy_from_slice(prefix);
+    let tail = staging
+        .get_mut(prefix_end..needed)
+        .ok_or(Error::length_mismatch(DETAIL_STAGING))?;
+    tail.copy_from_slice(payload);
+    let message = staging
+        .get(..needed)
+        .ok_or(Error::length_mismatch(DETAIL_STAGING))?;
+    let result = match algorithm {
+        SignatureAlgorithm::Lms => pqcore_lms::verify(public_key, message, signature),
+        SignatureAlgorithm::Hss => pqcore_lms::hss_verify(public_key, message, signature),
+        SignatureAlgorithm::MlDsa65 | SignatureAlgorithm::MlDsa87 => {
+            return Err(Error::unsupported(DETAIL_SIGNATURE_UNSUPPORTED));
+        }
+    };
+    result.map_err(map_pqcore_error)
+}
+
+fn map_pqcore_error(error: PqcoreError) -> Error {
+    match error.code() {
+        PqcoreErrorCode::AuthenticationFailed => Error::authentication_failed(DETAIL_SIGNATURE),
+        PqcoreErrorCode::InvalidLength => Error::length_mismatch(DETAIL_SIGNATURE_LENGTH),
+        PqcoreErrorCode::InvalidArgument => Error::invalid_argument(DETAIL_SIGNATURE),
+        PqcoreErrorCode::OutOfRange => Error::out_of_range(DETAIL_SIGNATURE),
+        PqcoreErrorCode::Overflow => Error::overflow(DETAIL_SIGNATURE),
+        PqcoreErrorCode::Unsupported => Error::unsupported(DETAIL_SIGNATURE_UNSUPPORTED),
+        PqcoreErrorCode::NotInitialized | PqcoreErrorCode::InvalidState => {
+            Error::invalid_state(DETAIL_SIGNATURE)
+        }
+        PqcoreErrorCode::Ok
+        | PqcoreErrorCode::SelfTestFailed
+        | PqcoreErrorCode::IntegrityFailed
+        | PqcoreErrorCode::EntropyFailure
+        | PqcoreErrorCode::Internal => Error::internal(DETAIL_SIGNATURE),
+    }
 }
 
 fn verify_payload_hash(payload: &[u8], expected: &[u8; HASH_BYTES]) -> Result<()> {
@@ -422,8 +617,15 @@ fn read_array<const N: usize>(bytes: &[u8], offset: usize) -> Result<[u8; N]> {
 mod tests {
     use super::*;
     use pqcore_hash::Sha3_256;
+    use pqcore_lms::hss::{self as pq_hss, HssSpec, MAX_LEVELS};
+    use pqcore_lms::kernel::PortableLmsKernel;
+    use pqcore_lms::lms as pq_lms;
+    use pqcore_lms::params::{LmOtsParams, LmsHash, LmsSpec};
+    use pqcore_types::traits::Rbg;
     use pqfoundry_wire::ErrorCode;
     use pqfoundry_wire::crc32c::crc32c;
+    use std::sync::OnceLock;
+    use std::vec;
     use std::vec::Vec;
 
     const PAYLOAD: &[u8] = b"synthetic pqfw payload for pqfoundry";
@@ -485,6 +687,10 @@ mod tests {
     }
 
     fn default_header(payload: &[u8]) -> Result<[u8; HEADER_BYTES]> {
+        header_for(payload, SignatureAlgorithm::MlDsa65)
+    }
+
+    fn header_for(payload: &[u8], algorithm: SignatureAlgorithm) -> Result<[u8; HEADER_BYTES]> {
         let image_size =
             u32::try_from(payload.len()).map_err(|_| Error::internal(DETAIL_IMAGE_SIZE))?;
         Ok(header_with(
@@ -492,7 +698,7 @@ mod tests {
             SVN,
             SKU,
             image_size,
-            SignatureAlgorithm::MlDsa65.id(),
+            algorithm.id(),
             &sha3(payload)?,
         ))
     }
@@ -505,8 +711,18 @@ mod tests {
     }
 
     fn detached_image(payload: &[u8], signature: &[u8]) -> Result<Vec<u8>> {
-        let mut header = default_header(payload)?;
-        let signed = HEADER_BYTES.saturating_add(payload.len());
+        detached_image_for(payload, SignatureAlgorithm::MlDsa65, signature)
+    }
+
+    fn detached_image_for(
+        payload: &[u8],
+        algorithm: SignatureAlgorithm,
+        signature: &[u8],
+    ) -> Result<Vec<u8>> {
+        let mut header = header_for(payload, algorithm)?;
+        let signed = HEADER_BYTES
+            .checked_add(payload.len())
+            .ok_or(Error::internal(DETAIL_DESCRIPTOR_OFFSET))?;
         let offset =
             u32::try_from(signed).map_err(|_| Error::internal(DETAIL_DESCRIPTOR_OFFSET))?;
         let length = u32::try_from(signature.len())
@@ -515,7 +731,7 @@ mod tests {
         put_u32(
             &mut header,
             SIGNATURE_OFFSET + DESCRIPTOR_ALGORITHM_OFFSET,
-            SignatureAlgorithm::MlDsa65.id(),
+            algorithm.id(),
         );
         put_u32(
             &mut header,
@@ -531,6 +747,34 @@ mod tests {
         image.extend_from_slice(payload);
         image.extend_from_slice(signature);
         Ok(image)
+    }
+
+    fn signed_message(header: &[u8], payload: &[u8]) -> Result<Vec<u8>> {
+        let prefix = header
+            .get(..SIGNED_PREFIX_BYTES)
+            .ok_or(Error::internal(DETAIL_TRUNCATED))?;
+        let mut message = Vec::new();
+        message.extend_from_slice(prefix);
+        message.extend_from_slice(payload);
+        Ok(message)
+    }
+
+    fn expect_signature_error(
+        image: &[u8],
+        public_key: &[u8],
+        staging_bytes: usize,
+        code: ErrorCode,
+        detail: u32,
+    ) -> Result<()> {
+        let mut staging = vec![0_u8; staging_bytes];
+        match verify_image_signature(image, public_key, &mut staging) {
+            Ok(_) => Err(Error::internal(0xFFFF)),
+            Err(error) => {
+                assert_eq!(error.code(), code);
+                assert_eq!(error.detail(), detail);
+                Ok(())
+            }
+        }
     }
 
     fn expect_error(
@@ -815,6 +1059,350 @@ mod tests {
         let expected = hasher.digest().map_err(|_| Error::internal(DETAIL_HASH))?;
         assert_eq!(header.image_hash(), &expected);
         verify_image(&image, MATCHING_SKU, 0, MAX_IMAGE_SIZE)?;
+        Ok(())
+    }
+
+    // Real-signature fixtures. ML-DSA uses the smallest algorithm the header
+    // contract supports (ML-DSA-65) plus one ML-DSA-87 smoke test; LMS uses the
+    // cheapest approved SP 800-208 set (h = 5, LM-OTS w = 1, SHA-256/32), and
+    // HSS uses two such levels.
+
+    const MLDSA_SEED: [u8; 32] = [0x42; 32];
+    const MLDSA_RND: [u8; 32] = [0x24; 32];
+
+    struct SignedFixture {
+        public_key: Vec<u8>,
+        image: Vec<u8>,
+    }
+
+    fn mldsa65_fixture() -> Result<&'static SignedFixture> {
+        static FIXTURE: OnceLock<Result<SignedFixture>> = OnceLock::new();
+        match FIXTURE.get_or_init(build_mldsa65_fixture) {
+            Ok(fixture) => Ok(fixture),
+            Err(error) => Err(*error),
+        }
+    }
+
+    fn mldsa87_fixture() -> Result<&'static SignedFixture> {
+        static FIXTURE: OnceLock<Result<SignedFixture>> = OnceLock::new();
+        match FIXTURE.get_or_init(build_mldsa87_fixture) {
+            Ok(fixture) => Ok(fixture),
+            Err(error) => Err(*error),
+        }
+    }
+
+    fn build_mldsa65_fixture() -> Result<SignedFixture> {
+        let (public_key, secret_key) =
+            MlDsa65::keygen_derand(&MLDSA_SEED).map_err(map_pqcore_error)?;
+        let header = header_for(PAYLOAD, SignatureAlgorithm::MlDsa65)?;
+        let prefix = header
+            .get(..SIGNED_PREFIX_BYTES)
+            .ok_or(Error::internal(DETAIL_TRUNCATED))?;
+        let mut signature = MlDsa65Signature::zeroed();
+        MlDsa65::sign(&secret_key, PAYLOAD, prefix, &MLDSA_RND, &mut signature)
+            .map_err(map_pqcore_error)?;
+        let image = detached_image_for(PAYLOAD, SignatureAlgorithm::MlDsa65, signature.as_bytes())?;
+        Ok(SignedFixture {
+            public_key: Vec::from(public_key.as_bytes()),
+            image,
+        })
+    }
+
+    fn build_mldsa87_fixture() -> Result<SignedFixture> {
+        let (public_key, secret_key) =
+            MlDsa87::keygen_derand(&MLDSA_SEED).map_err(map_pqcore_error)?;
+        let header = header_for(PAYLOAD, SignatureAlgorithm::MlDsa87)?;
+        let prefix = header
+            .get(..SIGNED_PREFIX_BYTES)
+            .ok_or(Error::internal(DETAIL_TRUNCATED))?;
+        let mut signature = MlDsa87Signature::zeroed();
+        MlDsa87::sign(&secret_key, PAYLOAD, prefix, &MLDSA_RND, &mut signature)
+            .map_err(map_pqcore_error)?;
+        let image = detached_image_for(PAYLOAD, SignatureAlgorithm::MlDsa87, signature.as_bytes())?;
+        Ok(SignedFixture {
+            public_key: Vec::from(public_key.as_bytes()),
+            image,
+        })
+    }
+
+    const LMS_ID: [u8; 16] = [0x11; 16];
+    const LMS_SEED: [u8; 32] = [0x22; 32];
+    const LMS_RANDOMIZER: [u8; 32] = [0x33; 32];
+
+    fn lms_spec() -> LmsSpec {
+        LmsSpec {
+            ots: LmOtsParams::new(LmsHash::Sha256, 1),
+            ots_typecode: 0x01,
+            lms_typecode: 0x05,
+            height: 5,
+        }
+    }
+
+    fn build_lms_fixture() -> Result<SignedFixture> {
+        let kernel = PortableLmsKernel::new();
+        let spec = lms_spec();
+        let key_bytes = 24_usize
+            .checked_add(spec.ots.n())
+            .ok_or(Error::internal(1))?;
+        let mut public_key = vec![0_u8; key_bytes];
+        pq_lms::encode_public_key(&kernel, spec, &LMS_ID, &LMS_SEED, &mut public_key)
+            .map_err(map_pqcore_error)?;
+        let header = header_for(PAYLOAD, SignatureAlgorithm::Lms)?;
+        let message = signed_message(&header, PAYLOAD)?;
+        let mut signature = vec![0_u8; pq_lms::tree_params(spec).signature_bytes()];
+        pq_lms::sign(
+            &kernel,
+            spec,
+            &LMS_ID,
+            &LMS_SEED,
+            0,
+            &LMS_RANDOMIZER,
+            &message,
+            &mut signature,
+        )
+        .map_err(map_pqcore_error)?;
+        let image = detached_image_for(PAYLOAD, SignatureAlgorithm::Lms, &signature)?;
+        Ok(SignedFixture { public_key, image })
+    }
+
+    struct CountingRbg(u8);
+
+    impl Rbg for CountingRbg {
+        fn fill(&mut self, out: &mut [u8]) -> pqcore_types::Result<()> {
+            for byte in out.iter_mut() {
+                self.0 = self.0.wrapping_add(1);
+                *byte = self.0;
+            }
+            Ok(())
+        }
+    }
+
+    fn hss_spec() -> Result<HssSpec> {
+        let level = lms_spec();
+        HssSpec::new(&[level; 2]).map_err(map_pqcore_error)
+    }
+
+    fn hss_fixture() -> Result<SignedFixture> {
+        let kernel = PortableLmsKernel::new();
+        let spec = hss_spec()?;
+        let mut ids = [[0_u8; 16]; MAX_LEVELS];
+        let mut seeds = [[0_u8; 32]; MAX_LEVELS];
+        for (index, (id, seed)) in ids.iter_mut().zip(seeds.iter_mut()).enumerate() {
+            let marker = u8::try_from(index).unwrap_or(0).wrapping_add(1);
+            if let Some(first) = id.get_mut(0) {
+                *first = marker;
+            }
+            if let Some(first) = seed.get_mut(0) {
+                *first = marker.wrapping_add(0x40);
+            }
+        }
+        let top_id = ids.first().ok_or(Error::internal(1))?;
+        let top_seed = seeds.first().ok_or(Error::internal(1))?;
+        let mut public_key = vec![0_u8; spec.public_key_bytes().map_err(map_pqcore_error)?];
+        pq_hss::public_key(&kernel, &spec, top_id, top_seed, &mut public_key)
+            .map_err(map_pqcore_error)?;
+        let mut seed_refs: [&[u8]; MAX_LEVELS] = [&[]; MAX_LEVELS];
+        for (slot, seed) in seed_refs.iter_mut().zip(seeds.iter()) {
+            *slot = seed;
+        }
+        let index = [0_u32; MAX_LEVELS];
+        let header = header_for(PAYLOAD, SignatureAlgorithm::Hss)?;
+        let message = signed_message(&header, PAYLOAD)?;
+        let mut signature = vec![0_u8; pq_hss::signature_bytes(&spec).map_err(map_pqcore_error)?];
+        pq_hss::sign(
+            &kernel,
+            &spec,
+            &ids,
+            &seed_refs,
+            &index,
+            &mut CountingRbg(0),
+            &message,
+            &mut signature,
+        )
+        .map_err(map_pqcore_error)?;
+        let image = detached_image_for(PAYLOAD, SignatureAlgorithm::Hss, &signature)?;
+        Ok(SignedFixture { public_key, image })
+    }
+
+    fn staging_bytes() -> Result<usize> {
+        SIGNED_PREFIX_BYTES
+            .checked_add(PAYLOAD.len())
+            .ok_or(Error::internal(1))
+    }
+
+    #[test]
+    fn mldsa65_signed_image_verifies() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut staging = [0_u8; 0];
+        let algorithm = verify_image_signature(&fixture.image, &fixture.public_key, &mut staging)?;
+        assert_eq!(algorithm, SignatureAlgorithm::MlDsa65);
+        Ok(())
+    }
+
+    #[test]
+    fn mldsa87_signed_image_verifies() -> Result<()> {
+        let fixture = mldsa87_fixture()?;
+        let mut staging = [0_u8; 0];
+        let algorithm = verify_image_signature(&fixture.image, &fixture.public_key, &mut staging)?;
+        assert_eq!(algorithm, SignatureAlgorithm::MlDsa87);
+        Ok(())
+    }
+
+    #[test]
+    fn mldsa65_rejects_wrong_public_key() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut public_key = fixture.public_key.clone();
+        flip_byte(&mut public_key, 0);
+        expect_signature_error(
+            &fixture.image,
+            &public_key,
+            0,
+            ErrorCode::AuthenticationFailed,
+            DETAIL_SIGNATURE,
+        )
+    }
+
+    #[test]
+    fn mldsa65_rejects_tampered_payload() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut image = fixture.image.clone();
+        flip_byte(&mut image, HEADER_BYTES);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::AuthenticationFailed,
+            DETAIL_SIGNATURE,
+        )
+    }
+
+    #[test]
+    fn mldsa65_rejects_tampered_header_prefix() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut image = fixture.image.clone();
+        flip_byte(&mut image, SVN_OFFSET);
+        refresh_crc(&mut image);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::AuthenticationFailed,
+            DETAIL_SIGNATURE,
+        )
+    }
+
+    #[test]
+    fn mldsa65_rejects_wrong_algorithm_id() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut image = fixture.image.clone();
+        put_u32(
+            &mut image,
+            SIG_ALGO_OFFSET,
+            SignatureAlgorithm::MlDsa87.id(),
+        );
+        put_u32(
+            &mut image,
+            SIGNATURE_OFFSET + DESCRIPTOR_ALGORITHM_OFFSET,
+            SignatureAlgorithm::MlDsa87.id(),
+        );
+        refresh_crc(&mut image);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::LengthMismatch,
+            DETAIL_SIGNATURE_LENGTH,
+        )
+    }
+
+    #[test]
+    fn mldsa65_rejects_truncated_detached_signature() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut image = fixture.image.clone();
+        let short = MlDsa65::SIGNATURE_BYTES
+            .checked_sub(1)
+            .ok_or(Error::internal(1))?;
+        put_u32(
+            &mut image,
+            SIGNATURE_OFFSET + DESCRIPTOR_LENGTH_OFFSET,
+            u32::try_from(short).map_err(|_| Error::internal(1))?,
+        );
+        let end = image.len().checked_sub(1).ok_or(Error::internal(1))?;
+        image.truncate(end);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::LengthMismatch,
+            DETAIL_SIGNATURE_LENGTH,
+        )
+    }
+
+    #[test]
+    fn mldsa65_rejects_malformed_descriptor() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let mut image = fixture.image.clone();
+        put_u32(&mut image, SIGNATURE_OFFSET, SIGNATURE_DESCRIPTOR_MAGIC ^ 1);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::InvalidArgument,
+            DETAIL_DESCRIPTOR,
+        )
+    }
+
+    #[test]
+    fn inline_signature_field_is_verified() -> Result<()> {
+        let fixture = mldsa65_fixture()?;
+        let image = inline_image(PAYLOAD)?;
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            0,
+            ErrorCode::LengthMismatch,
+            DETAIL_SIGNATURE_LENGTH,
+        )
+    }
+
+    #[test]
+    fn lms_signed_image_verifies_with_staging() -> Result<()> {
+        let fixture = build_lms_fixture()?;
+        let mut staging = vec![0_u8; staging_bytes()?];
+        let algorithm = verify_image_signature(&fixture.image, &fixture.public_key, &mut staging)?;
+        assert_eq!(algorithm, SignatureAlgorithm::Lms);
+        Ok(())
+    }
+
+    #[test]
+    fn lms_rejects_tampered_payload_and_short_staging() -> Result<()> {
+        let fixture = build_lms_fixture()?;
+        let needed = staging_bytes()?;
+        let mut image = fixture.image.clone();
+        flip_byte(&mut image, HEADER_BYTES);
+        expect_signature_error(
+            &image,
+            &fixture.public_key,
+            needed,
+            ErrorCode::AuthenticationFailed,
+            DETAIL_SIGNATURE,
+        )?;
+        let short = needed.checked_sub(1).ok_or(Error::internal(1))?;
+        expect_signature_error(
+            &fixture.image,
+            &fixture.public_key,
+            short,
+            ErrorCode::LengthMismatch,
+            DETAIL_STAGING,
+        )
+    }
+
+    #[test]
+    fn hss_signed_image_verifies_with_staging() -> Result<()> {
+        let fixture = hss_fixture()?;
+        let mut staging = vec![0_u8; staging_bytes()?];
+        let algorithm = verify_image_signature(&fixture.image, &fixture.public_key, &mut staging)?;
+        assert_eq!(algorithm, SignatureAlgorithm::Hss);
         Ok(())
     }
 }

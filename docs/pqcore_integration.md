@@ -100,7 +100,53 @@ Commands run on the pinned 1.100.0 toolchain:
 | `scripts/check-hygiene.sh` | pass |
 | `scripts/check-size.sh` | pass: wire 2816/4096 B, device 2635/4096 B |
 
-Limitations: the signature is checked only structurally; ML-DSA/LMS/HSS
-verification is not performed. Tests are synthetic host builds; no
-PQFirmware binary, real OTP/PUF hardware or silicon was exercised, and no
-certification claim is made.
+Limitations at that slice: the signature was checked only structurally; the
+next section adds real ML-DSA/LMS/HSS verification. Tests are synthetic host
+builds; no PQFirmware binary, real OTP/PUF hardware or silicon was exercised,
+and no certification claim is made.
+
+## Result: PQCore signature verification
+
+`verify_image_signature(image, public_key, staging) ->
+Result<SignatureAlgorithm>` now verifies the PQFW image signature over header
+bytes `0x00..0x37` followed by the payload. The signature is the inline
+196-byte field when the image ends after the payload, or the detached signature
+at the `SIG1` descriptor offset/length. ML-DSA-65/87 verify the payload with
+the 56-byte header prefix as the FIPS 204 context string through
+`pqcore-mldsa`, matching PQFirmware's `PqcoreSignatureVerifier`; LMS/HSS stage
+the prefix and payload into the caller-provided `staging` buffer and verify
+through `pqcore-lms`. The crate stays `no_std`, allocation-free and
+`#![forbid(unsafe_code)]`. New path dependencies: `pqcore-mldsa`, `pqcore-lms`
+and `pqcore-types`, all at `=0.1.0` under `../../../pqcore`.
+
+Supported algorithms: ML-DSA-65, ML-DSA-87, LMS and HSS. The inline field is
+196 bytes, which is smaller than every ML-DSA-65/87 and LMS/HSS signature, so
+real signatures travel in the detached descriptor; the inline path is still
+verified (an inline ML-DSA image is rejected with a signature-length error).
+
+Commands run on the pinned 1.100.0 toolchain:
+
+| Command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-targets --locked` | pass: 85 tests, 0 failed (28 in `pqfoundry-image`, 12 of them signature tests) |
+| `scripts/check-no-std.sh` | pass (wire, device and image build for `riscv32imac-unknown-none-elf`) |
+| `scripts/check-no-alloc.sh` | pass |
+| `scripts/check-unsafe.sh` | pass |
+| `scripts/check-hygiene.sh` | pass |
+
+ML-DSA tests use ML-DSA-65 (the smallest algorithm the header supports) with a
+full negative matrix plus one ML-DSA-87 positive case, with signatures produced
+under the same contract the verifier applies (context = header prefix, message =
+payload); LMS uses the cheapest approved SP 800-208 set (`h = 5`, LM-OTS
+`w = 1`, SHA-256/32) and HSS uses two such levels. Negative cases cover a wrong
+public key, a tampered payload, a tampered header prefix, a wrong algorithm id,
+a truncated detached signature, a malformed descriptor, and a short LMS staging
+buffer.
+
+Remaining limitations: `verify_image_signature` checks the signature only; call
+`verify_image` for the header policy, payload hash and SVN floor. The inline
+196-byte field cannot hold any supported ML-DSA-65/87 or LMS/HSS signature, so
+real signatures must use the detached descriptor. Hardware-backed PQCore
+modules, real OTP/PUF/silicon and certification were not exercised.
