@@ -25,7 +25,9 @@ subtle.workspace = true
 serde_json.workspace = true
 pqcore-abi = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-abi" }
 pqcore-hash = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-hash" }
-pqcore-lms = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-lms" }
+# `signing` exposes pqcore_lms::state (Journal), which this conformance
+# test drives against IndexManager. The feature is test-only here.
+pqcore-lms = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-lms", features = ["signing"] }
 pqcore-types = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-types" }
 
 [lints]

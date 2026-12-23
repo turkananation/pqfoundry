@@ -255,6 +255,7 @@ impl PqcoreSide {
             0,
             0,
             &[0_u8; AUTH_BYTES],
+            &[],
             binding()?,
         )?;
         Ok(Self {
@@ -289,7 +290,7 @@ impl Driver for PqcoreSide {
         let request = self.authority.request().ok()?;
         let token = self.authority.reserve(request).ok()?;
         let journal = self.journal.as_mut()?;
-        match journal.reserve(&token, 0, 0, &[0_u8; AUTH_BYTES]) {
+        match journal.reserve(&token, 0, 0, &[0_u8; AUTH_BYTES], &[]) {
             Ok(reserved) => {
                 self.pending = Some(token);
                 reserved.index().first().copied()
