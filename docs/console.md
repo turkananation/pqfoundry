@@ -140,3 +140,51 @@ colour alone. The layout is tested at 80x24 and 120x40.
   signing: quorum counts distinct approvals.
 - Not certified, validated, or silicon-tested in any sense. See
   [`assurance.md`](assurance.md).
+
+## Example screen
+
+Captured from a 120x40 terminal after `c` (create, prefilled `t=2 n=3`),
+Enter and `b` (begin):
+
+```text
+╭CEREMONY──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│state: COLLECTING   policy: 2-of-3   max-rejections: 0                                                                │
+│transcript: e4b3e72199341dec..   audit-head: 64921f120a4c9265..                                                       │
+│message: begin: state=COLLECTING                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭QUORUM──────────────────────────────────────────╮╭APPROVALS───────────────────────────────────────────────────────────╮
+│[░░░░░░░░░░░░]  0 of 2 approvals                ││no approvals submitted                                              │
+│remaining: 2   rejections: 0   distinct signers:││                                                                    │
+│0                                               ││                                                                    │
+│eligible: 3   submitted: 0                      ││                                                                    │
+│status: NOT MET                                 ││                                                                    │
+│last error: -                                   ││                                                                    │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────╯
+╭AUDIT  head: 64921f120a4c9265..  verify: verified─────────────────────────────────────────────────────────────────────╮
+│#   digest             label                verify                                                                    │
+│0   13290440e0c11b34.. ceremony-created     ok                                                                        │
+│1   64921f120a4c9265.. ceremony-begin       ok                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭DEVICE (read-only)──────────────────────────────────╮╭EVENTS──────────────────────────────────────────────────────────╮
+│index: counter=0 reserved=-                         ││begin: state=COLLECTING                                        │
+│otp: burned=0/256                                   ││                                                                    │
+│puf: unenrolled                                     ││                                                                    │
+│csr: 2cf48d14510b8962.. len=167                     ││                                                                    │
+│note: software model, no hardware attached          ││                                                                    │
+╰────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────╯
+```
+
+Pane meanings:
+
+- **CEREMONY**: state badge, policy (`t-of-n`), max rejections, transcript
+  digest, audit head and the last coordinator message.
+- **QUORUM**: approval bar, remaining approvals, rejections, distinct signers,
+  eligible/submitted counts and MET/NOT MET. A failed quorum stays
+  `COLLECTING` with `(retry allowed)`.
+- **APPROVALS**: signer, role, decision, attestation state and a `DUP` marker.
+- **AUDIT**: append-only chain with per-entry verification and the chain head.
+- **DEVICE (read-only)**: the software device model - index counter and
+  reservation, OTP bits, PUF state, demo CSR. No hardware is attached and the
+  console never signs or burns from this pane.
+- **EVENTS**: typed log (ceremony, quorum, policy, audit, attestation, device,
+  error).
