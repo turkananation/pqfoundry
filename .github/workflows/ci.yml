@@ -129,3 +129,39 @@ jobs:
             /tmp/cargo-deny.tar.gz | sha256sum -c -
           tar -xzf /tmp/cargo-deny.tar.gz -C /tmp
           /tmp/cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny check
+
+  console:
+    name: Console binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out PQCore sibling
+        run: |
+          root="$(dirname "$GITHUB_WORKSPACE")"
+          git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
+          git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - name: Build release console
+        run: cargo build --release --locked -p pqfoundry-console
+
+      - name: Smoke the binary
+        run: ./target/release/pqfoundry-console --help
+
+      - name: Record checksum
+        run: sha256sum target/release/pqfoundry-console | tee pqfoundry-console.sha256
+
+      - name: Upload console binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pqfoundry-console-linux-x86_64
+          path: |
+            target/release/pqfoundry-console
+            pqfoundry-console.sha256
+          if-no-files-found: error
+          retention-days: 14
