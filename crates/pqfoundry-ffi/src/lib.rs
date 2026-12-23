@@ -19,6 +19,7 @@
 pub mod error;
 pub mod ffi;
 pub mod handle;
+pub mod image;
 pub mod types;
 
 pub use error::{
@@ -29,8 +30,10 @@ pub use error::{
     PQFOUNDRY_ROLLBACK_DETECTED, PQFOUNDRY_UNSUPPORTED, PqfoundryError,
 };
 pub use ffi::{PqfoundryVerifier, PqfoundryVerifyFn};
+pub use image::{pqfoundry_image_verify, pqfoundry_image_verify_signature};
 pub use types::{
     PQFOUNDRY_ABI_VERSION, PQFOUNDRY_CEREMONY_APPROVED, PQFOUNDRY_CEREMONY_COLLECTING,
     PQFOUNDRY_CEREMONY_DRAFT, PQFOUNDRY_CEREMONY_EXECUTED, PQFOUNDRY_CEREMONY_REJECTED,
-    PqfoundryApproval, PqfoundryCeremony, PqfoundryCeremonyOutcome, PqfoundryQuorumPolicy,
+    PqfoundryApproval, PqfoundryCeremony, PqfoundryCeremonyOutcome, PqfoundryImageInfo,
+    PqfoundryQuorumPolicy,
 };

@@ -151,6 +151,30 @@ Remaining limitations: `verify_image_signature` checks the signature only; call
 real signatures must use the detached descriptor. Hardware-backed PQCore
 modules, real OTP/PUF/silicon and certification were not exercised.
 
+## Result: PQFW image verification over the C ABI
+
+`pqfoundry-ffi` now exports the image crate through
+`pqfoundry_image_verify(image, image_len, expected_sku_mask, svn_floor, out)`
+and
+`pqfoundry_image_verify_signature(image, image_len, public_key, public_key_len,
+out)`, both writing `pqfoundry_image_info_t { svn, image_size, algorithm,
+reserved }`. The wrapper validates `out` and every input pointer for null,
+converts `u32` lengths into bounded slices (including the `isize::MAX`
+addressability check), and passes `image_len` as the image crate's maximum
+payload size so the header's `image_size` is checked against the real buffer
+before any payload read. The signature entry point parses the header first,
+bounds the declared payload against `image_len`, and sizes LMS/HSS staging
+from the validated header, so C callers do not supply a staging buffer.
+Errors are the shared `pqfoundry_error_t`; no panic crosses the boundary.
+
+The new `pqfoundry-ffi/tests/image_ffi.rs` replays the image crate's real
+vector matrix through the C ABI: valid inline ML-DSA-65 header, truncated
+header and payload, bad magic, wrong SKU, stale SVN, zero and oversized image
+size, real ML-DSA-65/87 and LMS/HSS signatures, a tampered signature and
+payload, a wrong public-key length, null pointers and short buffers. The C
+header smoke test asserts `sizeof(pqfoundry_image_info_t) == 12` and its field
+offsets.
+
 ## Result: ceremony authentication and the PQCore approval verifier
 
 The protocol decision was written first in `docs/ceremony-auth.md`: the short

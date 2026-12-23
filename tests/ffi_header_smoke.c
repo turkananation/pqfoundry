@@ -18,6 +18,11 @@ _Static_assert(offsetof(pqfoundry_approval_t, attestation) == 52, "attestation o
 _Static_assert(sizeof(pqfoundry_quorum_policy_t) == 4, "quorum policy must be 4 bytes");
 _Static_assert(sizeof(pqfoundry_ceremony_outcome_t) == 36, "outcome must be 36 bytes");
 _Static_assert(offsetof(pqfoundry_ceremony_outcome_t, audit_digest) == 4, "audit digest offset");
+_Static_assert(sizeof(pqfoundry_image_info_t) == 12, "image info must be 12 bytes");
+_Static_assert(offsetof(pqfoundry_image_info_t, svn) == 0, "image svn offset");
+_Static_assert(offsetof(pqfoundry_image_info_t, image_size) == 4, "image size offset");
+_Static_assert(offsetof(pqfoundry_image_info_t, algorithm) == 8, "image algorithm offset");
+_Static_assert(offsetof(pqfoundry_image_info_t, reserved) == 9, "image reserved offset");
 _Static_assert(sizeof(pqfoundry_ceremony_t) == 8, "handle must be 64 bits");
 _Static_assert(PQFOUNDRY_OK == 0, "success status must be zero");
 _Static_assert(PQFOUNDRY_CEREMONY_APPROVED == 2, "approved state value");

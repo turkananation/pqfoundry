@@ -24,5 +24,10 @@
 - PQForge register-schema conformance test derived from the sibling
   `pqforge_hal` schema and generated header, plus the firmware vendored header
   when available.
+- C ABI exports for PQFW image validation:
+  `pqfoundry_image_verify` and `pqfoundry_image_verify_signature` with the
+  new `pqfoundry_image_info_t` output, bounds-checked lengths, null checks and
+  typed errors. Signature verification covers ML-DSA-65/87 and LMS/HSS with
+  internally sized staging.
 
 [Unreleased]: https://github.com/turkananation/pqfoundry

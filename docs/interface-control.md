@@ -70,6 +70,7 @@ destroyed handle fails with `PQFOUNDRY_INVALID_ARGUMENT`.
 | `pqfoundry_approval_t` | 116 | `role` 16, `reserved` 18, `transcript_digest` 20, `attestation` 52 |
 | `pqfoundry_quorum_policy_t` | 4 | `threshold` 0, `total` 1, `max_rejections` 2, `reserved` 3 |
 | `pqfoundry_ceremony_outcome_t` | 36 | `state` 0, `approvals` 1, `rejections` 2, `reserved` 3, `audit_digest` 4 |
+| `pqfoundry_image_info_t` | 12 | `svn` 0, `image_size` 4, `algorithm` 8, `reserved` 9 |
 | `pqfoundry_verifier_t` | 2 pointers | `verify` 0, `context` pointer-size |
 
 Exact values are asserted in `tests/ffi_header_smoke.c`.
@@ -105,3 +106,15 @@ Exact values are asserted in `tests/ffi_header_smoke.c`.
 | -18 | `PQFOUNDRY_INTERNAL` |
 
 `detail` is diagnostic and not stable.
+
+## PQFW image verification
+
+| Entry point | Contract |
+| --- | --- |
+| `pqfoundry_image_verify` | Header policy, payload bounds, signature-field structure, SHA3-256 payload hash and SVN floor. `image_len` doubles as the maximum payload size, so the header's `image_size` must describe bytes inside the buffer. |
+| `pqfoundry_image_verify_signature` | ML-DSA-65/87 or LMS/HSS signature over the signed header prefix and payload. LMS/HSS staging is sized from the validated header inside the library. |
+
+Both write `pqfoundry_image_info_t` only on success: `svn`, `image_size`, and
+`algorithm` (1 ML-DSA-65, 2 ML-DSA-87, 3 LMS, 4 HSS) with `reserved` zero.
+Every pointer is null-checked, `image_len` is bounded before any read, and
+failures return the same typed `pqfoundry_error_t` as the ceremony API.

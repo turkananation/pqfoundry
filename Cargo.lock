@@ -504,7 +504,6 @@ dependencies = [
 name = "pqcore-lms"
 version = "0.1.0"
 dependencies = [
- "pqcore-abi",
  "pqcore-ct",
  "pqcore-hash",
  "pqcore-secret",
@@ -573,7 +572,12 @@ dependencies = [
 name = "pqfoundry-ffi"
 version = "0.1.0"
 dependencies = [
+ "pqcore-hash",
+ "pqcore-lms",
+ "pqcore-mldsa",
+ "pqcore-types",
  "pqfoundry-ceremony",
+ "pqfoundry-image",
  "pqfoundry-wire",
 ]
 

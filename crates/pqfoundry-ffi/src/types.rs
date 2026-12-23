@@ -94,6 +94,20 @@ pub struct PqfoundryQuorumPolicy {
     pub reserved: u8,
 }
 
+/// C mirror of a fully validated PQFW firmware image.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PqfoundryImageInfo {
+    /// Accepted security version number.
+    pub svn: u32,
+    /// Validated payload size in bytes.
+    pub image_size: u32,
+    /// Signature algorithm id: 1 ML-DSA-65, 2 ML-DSA-87, 3 LMS, 4 HSS.
+    pub algorithm: u8,
+    /// Reserved; always zero.
+    pub reserved: [u8; 3],
+}
+
 /// C mirror of a finalized ceremony.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,3 +158,7 @@ const _: () = assert!(core::mem::offset_of!(PqfoundryApproval, attestation) == 5
 const _: () = assert!(core::mem::size_of::<PqfoundryQuorumPolicy>() == 4);
 const _: () = assert!(core::mem::size_of::<PqfoundryCeremonyOutcome>() == 36);
 const _: () = assert!(core::mem::offset_of!(PqfoundryCeremonyOutcome, audit_digest) == 4);
+const _: () = assert!(core::mem::size_of::<PqfoundryImageInfo>() == 12);
+const _: () = assert!(core::mem::offset_of!(PqfoundryImageInfo, image_size) == 4);
+const _: () = assert!(core::mem::offset_of!(PqfoundryImageInfo, algorithm) == 8);
+const _: () = assert!(core::mem::offset_of!(PqfoundryImageInfo, reserved) == 9);

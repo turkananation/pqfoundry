@@ -249,6 +249,28 @@ typedef struct pqfoundry_quorum_policy_t {
     uint8_t reserved;
 } pqfoundry_quorum_policy_t;
 
+/**
+ * C mirror of a fully validated PQFW firmware image.
+ */
+typedef struct pqfoundry_image_info_t {
+    /**
+     * Accepted security version number.
+     */
+    uint32_t svn;
+    /**
+     * Validated payload size in bytes.
+     */
+    uint32_t image_size;
+    /**
+     * Signature algorithm id: 1 ML-DSA-65, 2 ML-DSA-87, 3 LMS, 4 HSS.
+     */
+    uint8_t algorithm;
+    /**
+     * Reserved; always zero.
+     */
+    uint8_t reserved[3];
+} pqfoundry_image_info_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -352,6 +374,47 @@ struct pqfoundry_error_t pqfoundry_ceremony_audit_verify(pqfoundry_ceremony_t ha
  * `out` must be non-null and valid for 32 writes.
  */
 struct pqfoundry_error_t pqfoundry_ceremony_audit_digest(pqfoundry_ceremony_t handle, uint8_t *out);
+
+/**
+ * Validates one PQFW image: header policy, payload bounds, signature-field
+ * structure, payload hash and SVN floor.
+ *
+ * `image_len` is both the readable length and the maximum accepted payload
+ * size, so the header's `image_size` must describe bytes inside the buffer.
+ * The cryptographic signature is not checked here; call
+ * [`pqfoundry_image_verify_signature`] for that.
+ *
+ * # Safety
+ *
+ * `image` must be non-null and valid for reading `image_len` bytes. `out`
+ * must be non-null, aligned, and valid for writing one
+ * `pqfoundry_image_info_t`.
+ */
+struct pqfoundry_error_t pqfoundry_image_verify(const uint8_t *image,
+                                                uint32_t image_len,
+                                                uint32_t expected_sku_mask,
+                                                uint32_t svn_floor,
+                                                struct pqfoundry_image_info_t *out);
+
+/**
+ * Verifies the PQFW image signature over the signed header prefix and payload.
+ *
+ * `public_key` is the PQCore-encoded verification key for the algorithm named
+ * in the header. LMS/HSS staging is sized from the validated header, so the
+ * caller supplies only the image and the key.
+ *
+ * # Safety
+ *
+ * `image` must be non-null and valid for reading `image_len` bytes.
+ * `public_key` must be non-null and valid for reading `public_key_len` bytes.
+ * `out` must be non-null, aligned, and valid for writing one
+ * `pqfoundry_image_info_t`.
+ */
+struct pqfoundry_error_t pqfoundry_image_verify_signature(const uint8_t *image,
+                                                          uint32_t image_len,
+                                                          const uint8_t *public_key,
+                                                          uint32_t public_key_len,
+                                                          struct pqfoundry_image_info_t *out);
 
 #ifdef __cplusplus
 }  // extern "C"

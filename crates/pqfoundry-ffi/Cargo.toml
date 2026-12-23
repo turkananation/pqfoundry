@@ -20,6 +20,13 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 pqfoundry-wire.workspace = true
 pqfoundry-ceremony.workspace = true
+pqfoundry-image = { path = "../pqfoundry-image", version = "=0.1.0" }
+
+[dev-dependencies]
+pqcore-hash = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-hash" }
+pqcore-lms = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-lms" }
+pqcore-mldsa = { version = "=0.1.0", path = "../../../pqcore/crates/algos/pqcore-mldsa" }
+pqcore-types = { version = "=0.1.0", path = "../../../pqcore/crates/core/pqcore-types" }
 
 [lints]
 workspace = true
