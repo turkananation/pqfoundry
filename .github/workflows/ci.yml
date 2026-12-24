@@ -33,13 +33,13 @@ jobs:
           # public sibling is cloned anonymously.
           git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
-          git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
+          git -C "$root/pqcore" checkout --detach d398a59ba7180e3f9c5e75a85ad9893e2c2fc75a
 
       - name: Check out PQForge HAL sibling
         run: |
           root="$(dirname "$GITHUB_WORKSPACE")"
           git clone https://github.com/turkananation/pqforge_hal.git "$root/pqforge_hal"
-          git -C "$root/pqforge_hal" checkout --detach 936890ff7ffd038948df7d6fe4ed8538a160a34f
+          git -C "$root/pqforge_hal" checkout --detach 86799c4c29104966d7c4f47a9ef9b7bcf7b07ae2
 
       - name: Install pinned toolchain and target
         run: rustup show
@@ -102,7 +102,7 @@ jobs:
           # public sibling is cloned anonymously.
           git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
-          git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
+          git -C "$root/pqcore" checkout --detach d398a59ba7180e3f9c5e75a85ad9893e2c2fc75a
 
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -133,7 +133,7 @@ jobs:
           # public sibling is cloned anonymously.
           git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
-          git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
+          git -C "$root/pqcore" checkout --detach d398a59ba7180e3f9c5e75a85ad9893e2c2fc75a
 
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -164,7 +164,7 @@ jobs:
           # public sibling is cloned anonymously.
           git config --unset-all "http.https://github.com/.extraheader" || true
           git clone https://github.com/turkananation/pqcore.git "$root/pqcore"
-          git -C "$root/pqcore" checkout --detach 61abde916d6c37750e78df271d414deb26e88c3e
+          git -C "$root/pqcore" checkout --detach d398a59ba7180e3f9c5e75a85ad9893e2c2fc75a
 
       - name: Install pinned Rust toolchain
         run: rustup show
