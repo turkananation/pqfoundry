@@ -4,6 +4,7 @@
 //! its pointer contract. Each `unsafe` block performs exactly one operation.
 
 use core::ffi::c_void;
+use core::slice;
 
 use pqfoundry_ceremony::approval::{ApprovalRole, ApprovalVerifier, Decision, SignerId};
 use pqfoundry_ceremony::coordinator::CeremonyCoordinator;
@@ -14,9 +15,10 @@ use pqfoundry_wire::{Error, Result};
 
 use crate::error::{DETAIL_NULL_POINTER, PqfoundryError};
 use crate::handle::{self, with_entry};
+use crate::image::{DETAIL_IMAGE_LEN, verify_image_info, verify_signature_info};
 use crate::types::{
     PQFOUNDRY_ABI_VERSION, PqfoundryApproval, PqfoundryCeremony, PqfoundryCeremonyOutcome,
-    PqfoundryQuorumPolicy,
+    PqfoundryImageInfo, PqfoundryQuorumPolicy,
 };
 
 fn to_c(result: Result<()>) -> PqfoundryError {
@@ -330,4 +332,91 @@ pub unsafe extern "C" fn pqfoundry_ceremony_audit_digest(
     };
     // SAFETY: `out` is non-null and valid for 32 writes per the C contract.
     unsafe { write_digest(out, &digest) }
+}
+
+/// Validates one PQFW image: header policy, payload bounds, signature-field
+/// structure, payload hash and SVN floor.
+///
+/// `image_len` is both the readable length and the maximum accepted payload
+/// size, so the header's `image_size` must describe bytes inside the buffer.
+/// The cryptographic signature is not checked here; call
+/// [`pqfoundry_image_verify_signature`] for that.
+///
+/// # Safety
+///
+/// `image` must be non-null and valid for reading `image_len` bytes. `out`
+/// must be non-null, aligned, and valid for writing one
+/// `pqfoundry_image_info_t`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pqfoundry_image_verify(
+    image: *const u8,
+    image_len: u32,
+    expected_sku_mask: u32,
+    svn_floor: u32,
+    out: *mut PqfoundryImageInfo,
+) -> PqfoundryError {
+    if out.is_null() {
+        return PqfoundryError::invalid_argument(DETAIL_NULL_POINTER);
+    }
+    // SAFETY: image is valid for image_len bytes per the caller contract.
+    let bytes = match unsafe { bounded_slice(image, image_len) } {
+        Ok(bytes) => bytes,
+        Err(error) => return PqfoundryError::from_error(error),
+    };
+    let result = verify_image_info(bytes, image_len, expected_sku_mask, svn_floor);
+    // SAFETY: out is non-null and valid for one write per the caller contract.
+    unsafe { write_result(result, out) }
+}
+
+/// Verifies the PQFW image signature over the signed header prefix and payload.
+///
+/// `public_key` is the PQCore-encoded verification key for the algorithm named
+/// in the header. LMS/HSS staging is sized from the validated header, so the
+/// caller supplies only the image and the key.
+///
+/// # Safety
+///
+/// `image` must be non-null and valid for reading `image_len` bytes.
+/// `public_key` must be non-null and valid for reading `public_key_len` bytes.
+/// `out` must be non-null, aligned, and valid for writing one
+/// `pqfoundry_image_info_t`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pqfoundry_image_verify_signature(
+    image: *const u8,
+    image_len: u32,
+    public_key: *const u8,
+    public_key_len: u32,
+    out: *mut PqfoundryImageInfo,
+) -> PqfoundryError {
+    if out.is_null() {
+        return PqfoundryError::invalid_argument(DETAIL_NULL_POINTER);
+    }
+    // SAFETY: image is valid for image_len bytes per the caller contract.
+    let image = match unsafe { bounded_slice(image, image_len) } {
+        Ok(image) => image,
+        Err(error) => return PqfoundryError::from_error(error),
+    };
+    // SAFETY: public_key is valid for public_key_len bytes per the caller contract.
+    let public_key = match unsafe { bounded_slice(public_key, public_key_len) } {
+        Ok(public_key) => public_key,
+        Err(error) => return PqfoundryError::from_error(error),
+    };
+    // SAFETY: out is non-null and valid for one write per the caller contract.
+    unsafe { write_result(verify_signature_info(image, public_key), out) }
+}
+
+/// # Safety
+///
+/// `pointer` must be non-null and valid for reading `length` bytes.
+unsafe fn bounded_slice<'a>(pointer: *const u8, length: u32) -> Result<&'a [u8]> {
+    if pointer.is_null() {
+        return Err(Error::invalid_argument(DETAIL_NULL_POINTER));
+    }
+    let length = usize::try_from(length).map_err(|_| Error::out_of_range(DETAIL_IMAGE_LEN))?;
+    let addressable = usize::try_from(isize::MAX).unwrap_or(usize::MAX);
+    if length > addressable {
+        return Err(Error::out_of_range(DETAIL_IMAGE_LEN));
+    }
+    // SAFETY: pointer is non-null and valid for length bytes per the caller contract.
+    Ok(unsafe { slice::from_raw_parts(pointer, length) })
 }

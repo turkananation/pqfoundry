@@ -20,7 +20,8 @@ Untrusted C caller: handles, pointers, approvals, callback
                             v
 +--------------------------------------------------------------+
 | pqfoundry-ffi  (std)                                          |
-| ffi.rs: null checks then one documented unsafe dereference     |
+| ffi.rs: C ABI null checks + documented boundary dereferences   |
+| image.rs: pure image/signature validation helpers              |
 | handle.rs: mutex table + generation validation                 |
 | types.rs: repr(C) mirrors + compile-time layout assertions     |
 +--------------------------------------------------------------+
@@ -52,7 +53,9 @@ pqfoundry-ceremony; pqfoundry_error_t { code, detail }
 ## 5. Unsafe justification
 
 `unsafe` appears only in `ffi.rs` and FFI tests, enforced by
-`scripts/check-unsafe.sh`.
+`scripts/check-unsafe.sh`. The image validation helpers in `image.rs` are pure
+Rust; their pointer-taking C entry points and bounds-checked slice conversion
+are in `ffi.rs`.
 
 - Pointer-taking entry points are `unsafe extern "C"` with `# Safety` docs.
 - One operation per block: one `ptr::read`, one `ptr::write`, one
